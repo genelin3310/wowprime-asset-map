@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>王品年度資產盤點戰情地圖 v1.8｜年度設備標籤張貼進度與派工系統</title>
+    <title>王品年度資產盤點戰情地圖 v1.9｜年度設備標籤張貼進度與派工系統</title>
     <!-- 載入 Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- 載入 Leaflet 1.9.4 標準 CDN -->
@@ -370,7 +370,7 @@
                             </svg>
                         </div>
                         <div class="min-w-0 flex-1">
-                            <h1 id="app-title" class="text-[13px] md:text-[14px] font-extrabold tracking-tight leading-snug text-white truncate">王品年度資產盤點戰情地圖 v1.8</h1>
+                            <h1 id="app-title" class="text-[13px] md:text-[14px] font-extrabold tracking-tight leading-snug text-white truncate">王品年度資產盤點戰情地圖 v1.9</h1>
                             <p id="today-date-label" class="text-[10.5px] md:text-[11px] text-slate-300 font-mono leading-tight mt-0.5 truncate">今日基準：載入中...</p>
                         </div>
                     </div>
@@ -1166,7 +1166,7 @@
             return `${yyyy}-${mm}-${dd}`;
         }
 
-        const APP_VERSION = 'v1.8';
+        const APP_VERSION = 'v1.9';
         const TODAY_STR = getLocalTodayString();
         const CLOUD_API_URL = 'https://script.google.com/macros/s/AKfycbxTx0a5JFwLrxlcKqhKECSTmWi8E3Qsg2kHB44qPrb4FTAWTT3yJ07B8NYTVxkOheHlpw/exec';
 
@@ -1179,19 +1179,6 @@
 
         let adminPassword = sessionStorage.getItem(ADMIN_PWD_SESSION_KEY) || '';
         let isAdminMode = Boolean(adminPassword);
-
-        // ==========================================
-        // 品牌與店名標準化正規化函式（強制將任何 12 Mini / 12mini 統一為 12MINI）
-        // ==========================================
-        function normalizeBrandName(rawBrand) {
-            const b = String(rawBrand || '').trim();
-            if (/^12\s*mini$/i.test(b)) return '12MINI';
-            return b;
-        }
-
-        function normalizeStoreName(rawName) {
-            return String(rawName || '').trim().replace(/12\s*mini/gi, '12MINI');
-        }
 
         // ==========================================
         // 2. 四色燈號視覺定義（設備標籤張貼與補貼追蹤版）
@@ -1234,6 +1221,17 @@
                 .replace(/>/g, '&gt;')
                 .replace(/"/g, '&quot;')
                 .replace(/'/g, '&#39;');
+        }
+
+        function normalizeBrandName(rawBrand) {
+            const b = String(rawBrand || '').trim();
+            if (!b) return '其他';
+            if (/^12\s*mini$/i.test(b)) return '12MINI';
+            return b;
+        }
+
+        function normalizeStoreName(rawName) {
+            return String(rawName || '').trim().replace(/12\s*mini/gi, '12MINI');
         }
 
         // ==========================================
@@ -1635,7 +1633,7 @@
 
         let engineerRoster = loadLocalRoster();
 
-        // 支援動態增減門店的本機快取載入（自動將 12 Mini / 12mini 標準化為 12MINI）
+        // 支援動態增減門店的本機快取載入
         function loadLocalFallbackState() {
             try {
                 let raw = localStorage.getItem(STORAGE_KEY);
@@ -1876,7 +1874,7 @@
                             const localMap = {};
                             storesData.forEach(s => { localMap[s.id] = s; });
 
-                            // 以雲端試算表為唯一資料來源動態重建門店陣列（強制將 12 Mini 正規化為 12MINI）
+                            // 以雲端試算表為唯一資料來源動態重建門店陣列（自動反映雲端新增與刪除，並正規化 12MINI）
                             storesData = recordKeys.map(id => {
                                 const rec = json.records[id];
                                 const base = DEFAULT_STORES_MAP[id] || {};
@@ -2037,8 +2035,8 @@
                 return false;
             }
         }
-        // 核心燈號判定函式（取消過期自動結案；待補貼若重新壓今日排程則亮今日貼標閃爍提醒）
-        // 核心燈號判定函式（已貼完 > 待補貼 > 今日貼標 > 已排程 > 未排程）
+
+        // 核心燈號判定函式（已貼完 > 待補貼 > 今日貼標 > 已排程(含過去補登與未來排程) > 未排程）
         function resolveStoreStatus(store) {
             if (store.manualStatus === 'COMPLETED') return STATUS_META.COMPLETED;
 
@@ -2050,13 +2048,11 @@
                 if (store.scheduledDate === TODAY_STR) {
                     return STATUS_META.TODAY;
                 }
-                if (store.scheduledDate > TODAY_STR) {
-                    return {
-                        ...STATUS_META.UNSCHEDULED,
-                        label: '已排程',
-                        badgeBg: 'bg-slate-200/80 text-slate-800 border-slate-400'
-                    };
-                }
+                return {
+                    ...STATUS_META.UNSCHEDULED,
+                    label: '已排程',
+                    badgeBg: 'bg-slate-200/80 text-slate-800 border-slate-400'
+                };
             }
             return STATUS_META.UNSCHEDULED;
         }
@@ -2218,20 +2214,18 @@
         }
 
         // ==========================================
-        // 自訂互動式品牌下拉選單控制（新增／修改門店共用，依最小店號由小至大排序）
+        // 自訂互動式品牌下拉選單控制（依各品牌最小店號由小至大排序）
         // ==========================================
         function getSortedBrandCandidates() {
-            const brandMinIdMap = {};
+            const minIdByBrand = {};
             storesData.forEach(s => {
                 const b = normalizeBrandName(s.brand);
                 if (!b) return;
-                if (!brandMinIdMap[b] || compareStoreIdAsc(s.id, brandMinIdMap[b]) < 0) {
-                    brandMinIdMap[b] = s.id;
+                if (!minIdByBrand[b] || compareStoreIdAsc(s.id, minIdByBrand[b]) < 0) {
+                    minIdByBrand[b] = s.id;
                 }
             });
-            return Object.keys(brandMinIdMap).sort((brandA, brandB) =>
-                compareStoreIdAsc(brandMinIdMap[brandA], brandMinIdMap[brandB])
-            );
+            return Object.keys(minIdByBrand).sort((a, b) => compareStoreIdAsc(minIdByBrand[a], minIdByBrand[b]));
         }
 
         window.closeBrandDropdowns = function() {
@@ -2290,16 +2284,16 @@
 
             if (hintEl) {
                 if (currentVal && !isExactMatch) {
-                    hintEl.innerHTML = `可直接按確認建立新品牌「<b class="text-emerald-700">${currentVal}</b>」`;
+                    hintEl.innerHTML = `可直接按確認建立新品牌「<b class="text-emerald-700">${escapeHTML(currentVal)}</b>」`;
                 } else {
-                    hintEl.textContent = `點選現有品牌（共 ${allBrands.length} 個，亦可直接輸入新品牌）`;
+                    hintEl.textContent = `點選現有品牌（共 ${allBrands.length} 個，依店號由小至大排列）`;
                 }
             }
 
             if (matchedBrands.length === 0) {
                 listEl.innerHTML = `
                     <div class="w-full py-2 px-2 text-center text-[11px] text-slate-500 bg-slate-50 rounded-lg border border-dashed border-slate-200">
-                        無相符現有品牌，儲存時將直接建立「<b class="text-slate-800">${currentVal}</b>」
+                        無相符現有品牌，儲存時將直接建立「<b class="text-slate-800">${escapeHTML(currentVal)}</b>」
                     </div>
                 `;
                 return;
@@ -2400,14 +2394,16 @@
             if (!listEl) return;
 
             const q = (searchEl ? searchEl.value : '').trim().toLowerCase();
-            const matched = storesData.filter(s => {
-                if (!q) return true;
-                return s.id.toLowerCase().includes(q) ||
-                    s.name.toLowerCase().includes(q) ||
-                    s.brand.toLowerCase().includes(q) ||
-                    s.city.toLowerCase().includes(q) ||
-                    s.district.toLowerCase().includes(q);
-            });
+            const matched = storesData
+                .filter(s => {
+                    if (!q) return true;
+                    return s.id.toLowerCase().includes(q) ||
+                        s.name.toLowerCase().includes(q) ||
+                        s.brand.toLowerCase().includes(q) ||
+                        s.city.toLowerCase().includes(q) ||
+                        s.district.toLowerCase().includes(q);
+                })
+                .sort((a, b) => compareStoreIdAsc(a.id, b.id));
 
             if (matched.length === 0) {
                 listEl.innerHTML = `<div class="p-3 text-center text-slate-400 text-[11px]">查無符合關鍵字的門店</div>`;
@@ -2460,8 +2456,8 @@
             const btnSubmit = document.getElementById('btn-submit-edit-store');
 
             const storeId = editingTargetStoreId;
-            const brand = normalizeBrandName(document.getElementById('edit-store-brand').value || '');
-            const name = normalizeStoreName(document.getElementById('edit-store-name').value || '');
+            const brand = normalizeBrandName(document.getElementById('edit-store-brand').value);
+            const name = normalizeStoreName(document.getElementById('edit-store-name').value);
             const mall = (document.getElementById('edit-store-mall').value || '').trim() || '獨立店';
             const address = (document.getElementById('edit-store-address').value || '').trim();
             const city = (document.getElementById('edit-store-city').value || '').trim();
@@ -2574,7 +2570,7 @@
 
                 const timeStr = new Date().toLocaleTimeString('zh-TW', { hour12: false });
                 setSyncIndicator('ok', `已更新 ${storeId} (${timeStr})`);
-                showToast(`已更新「${storeId} ${normalizeStoreName(json.store.name)}」門店資料並同步雲端！`, true);
+                showToast(`已更新「${storeId} ${json.store.name}」門店資料並同步雲端！`, true);
                 selectStoreOnMap(storeId, true);
             } else {
                 if (json && handleCloudAuthFailure(json.error)) {
@@ -2608,8 +2604,8 @@
             if (/^\d+$/.test(rawId) && rawId.length < 3) {
                 rawId = rawId.padStart(3, '0');
             }
-            const brand = normalizeBrandName(document.getElementById('add-store-brand').value || '');
-            const name = normalizeStoreName(document.getElementById('add-store-name').value || '');
+            const brand = normalizeBrandName(document.getElementById('add-store-brand').value);
+            const name = normalizeStoreName(document.getElementById('add-store-name').value);
             const mall = (document.getElementById('add-store-mall').value || '').trim() || '獨立店';
             const address = (document.getElementById('add-store-address').value || '').trim();
             const city = (document.getElementById('add-store-city').value || '').trim();
@@ -2711,12 +2707,12 @@
             btnSubmit.textContent = '自動定位並新增';
 
             if (json && json.success && json.store) {
-                const createdStore = {
+                const newStoreObj = {
                     ...json.store,
                     name: normalizeStoreName(json.store.name),
                     brand: normalizeBrandName(json.store.brand)
                 };
-                storesData.push(createdStore);
+                storesData.push(newStoreObj);
                 saveLocalCache();
                 closeStoreManageModal();
 
@@ -2734,9 +2730,9 @@
                 renderAll();
 
                 const timeStr = new Date().toLocaleTimeString('zh-TW', { hour12: false });
-                setSyncIndicator('ok', `已新增 ${createdStore.id} (${timeStr})`);
-                showToast(`已成功新增「${createdStore.id} ${createdStore.name}」並自動定位完成！`, true);
-                selectStoreOnMap(createdStore.id, true);
+                setSyncIndicator('ok', `已新增 ${newStoreObj.id} (${timeStr})`);
+                showToast(`已成功新增「${newStoreObj.id} ${newStoreObj.name}」並自動定位完成！`, true);
+                selectStoreOnMap(newStoreObj.id, true);
             } else {
                 if (json && handleCloudAuthFailure(json.error)) {
                     closeStoreManageModal();
@@ -3423,7 +3419,7 @@
         }
 
         // ==========================================
-        // 8. 品牌快速篩選膠囊渲染（自動依各品牌最小店號由小至大排序）
+        // 8. 品牌快速篩選膠囊渲染（自動依各品牌最小店號由小至大排列）
         // ==========================================
         function normalizeBrandGroup(rawBrand) {
             return normalizeBrandName(rawBrand);
@@ -3447,7 +3443,7 @@
                     ? 'bg-emerald-600 text-white border-emerald-500 shadow-sm'
                     : 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700';
                 return `
-                    <button onclick="setBrandFilter('${brand}')" class="px-2.5 py-1 rounded-full text-[11px] font-bold border transition whitespace-nowrap shrink-0 cursor-pointer ${activeClasses}">
+                    <button onclick="setBrandFilter('${brand.replace(/'/g, "\\'")}')" class="px-2.5 py-1 rounded-full text-[11px] font-bold border transition whitespace-nowrap shrink-0 cursor-pointer ${activeClasses}">
                         ${label}
                     </button>
                 `;
@@ -3599,8 +3595,7 @@
         // ==========================================
         function createPopupHTML(store, statusMeta) {
             const googleMapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${store.lat},${store.lng}`;
-            const isFutureScheduled = store.scheduledDate && store.scheduledDate > TODAY_STR && statusMeta.key === 'UNSCHEDULED';
-            const isPastUnclosed = store.scheduledDate && store.scheduledDate < TODAY_STR && statusMeta.key !== 'COMPLETED';
+            const isScheduledNonToday = store.scheduledDate && store.scheduledDate !== TODAY_STR && statusMeta.key === 'UNSCHEDULED';
             const fullName = `${store.id} ${store.name}`;
             const hoursInfo = getTargetHoursInfo(store, statusMeta);
             const safeNote = escapeHTML(store.note || '');
@@ -3635,8 +3630,7 @@
                         </button>
                         ${(store.scheduledDate || store.engineers) ? `<button type="button" onclick="clearStoreScheduleAndEngineers('${store.id}')" class="px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-[11px] font-semibold cursor-pointer">清除</button>` : ''}
                     </div>
-                    ${isFutureScheduled ? `<p class="text-[10px] text-slate-600 font-medium mt-1">已排程 ${store.scheduledDate}（未來排程，燈號維持灰燈）</p>` : ''}
-                    ${isPastUnclosed ? `<p class="text-[10px] text-amber-700 font-medium mt-1">排程日 ${store.scheduledDate} 已過，請確認是否已貼完或需待補貼</p>` : ''}
+                    ${isScheduledNonToday ? `<p class="text-[10px] text-slate-600 font-medium mt-1">已排程 ${store.scheduledDate}（請於現場貼標完成後點選「待補貼」或「已貼完」）</p>` : ''}
                 </div>
 
                 <!-- 異常 / 補貼備註輸入與一鍵快捷標籤 -->
@@ -3777,7 +3771,7 @@
             if (!store || !inputEl) return;
 
             store.note = inputEl.value.trim();
-            // 若填寫異常/補貼備註時仍為未排程狀態，自動協助切換為「待補貼」以利追蹤（若已結案則維持）
+            // 若填寫異常/補貼備註時仍為未排程狀態，自動協助切換為「待補貼」並立刻移入待補貼順位
             if (store.note && store.manualStatus === 'UNSCHEDULED') {
                 store.manualStatus = 'SUPPLEMENT';
             }
@@ -3922,7 +3916,12 @@
         }
 
         // ==========================================
-        // 14. 取得目前篩選後的門店清單（五層級優先排序）
+        // 14. 取得目前篩選後的門店清單（五順位精準排序）
+        // 第一順位：今日貼標（店號小至大）
+        // 第二順位：已排程（日期由近至遠，同日店號小至大）
+        // 第三順位：未排程（店號小至大）
+        // 第四順位：待補貼（店號小至大）
+        // 第五順位：已貼完（店號小至大）
         // ==========================================
         function getStorePriorityTier(store) {
             const stKey = resolveStoreStatus(store).key;
@@ -3972,7 +3971,7 @@
                 const tierB = getStorePriorityTier(b);
                 if (tierA !== tierB) return tierA - tierB;
 
-                // 第二順位「已排程」依排程日期由近至遠排序；同一天則依店號由小至大
+                // 第二順位（已排程）：日期由近至遠，同一天則按店號由小至大
                 if (tierA === 2) {
                     const dateA = a.scheduledDate || '9999-12-31';
                     const dateB = b.scheduledDate || '9999-12-31';
@@ -3981,7 +3980,7 @@
                     }
                 }
 
-                // 第一順位(今日貼標)、第二順位同日、第三順位(未排程)、第四順位(待補貼)、第五順位(已貼完)皆依店號由小至大
+                // 第一、三、四、五順位（及第二順位同日）：統一按店號由小至大
                 return compareStoreIdAsc(a.id, b.id);
             });
         }
@@ -4269,7 +4268,7 @@
         };
 
         // ==========================================
-        // 17. 匯出與匯入進度 CSV 報表（支援新增門店與狀態覆寫，自動正規化 12MINI）
+        // 17. 匯出與匯入進度 CSV 報表（支援新增門店與狀態覆寫）
         // ==========================================
         window.hideBottomToast = function() {
             const bar = document.getElementById('bottom-status-bar');
@@ -4311,9 +4310,7 @@
             const rows = storesData.map(s => {
                 const stLabel = resolveStoreStatus(s).label;
                 const cleanNote = (s.note || '').replace(/,/g, '，').replace(/\r?\n/g, ' ');
-                const cleanName = normalizeStoreName(s.name);
-                const cleanBrand = normalizeBrandName(s.brand);
-                return [`${s.id} ${cleanName}`, s.id, cleanName, cleanBrand, s.city, s.district, s.mall, s.address || '', s.scheduledDate || '未排程', stLabel, s.engineers || '', cleanNote, s.lat, s.lng].join(',');
+                return [`${s.id} ${s.name}`, s.id, s.name, s.brand, s.city, s.district, s.mall, s.address || '', s.scheduledDate || '未排程', stLabel, s.engineers || '', cleanNote, s.lat, s.lng].join(',');
             });
             const csvContent = '\uFEFF' + [headers.join(','), ...rows].join('\n');
             const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
@@ -4409,17 +4406,6 @@
                             } else {
                                 continue;
                             }
-                        } else {
-                            if (idxName !== -1 && cols[idxName]) {
-                                targetStore.name = normalizeStoreName(cols[idxName]);
-                            } else {
-                                targetStore.name = normalizeStoreName(targetStore.name);
-                            }
-                            if (idxBrand !== -1 && cols[idxBrand]) {
-                                targetStore.brand = normalizeBrandName(cols[idxBrand]);
-                            } else {
-                                targetStore.brand = normalizeBrandName(targetStore.brand);
-                            }
                         }
 
                         const rawDate = idxDate !== -1 ? (cols[idxDate] || '') : '';
@@ -4428,6 +4414,8 @@
                         const rawEngineers = idxEngineers !== -1 ? (cols[idxEngineers] || '') : '';
                         const rawNote = idxNote !== -1 ? (cols[idxNote] || '') : '';
 
+                        targetStore.name = normalizeStoreName(targetStore.name);
+                        targetStore.brand = normalizeBrandName(targetStore.brand);
                         targetStore.scheduledDate = cleanDate;
                         targetStore.engineers = sanitizeEngineersString(rawEngineers);
                         targetStore.note = rawNote.trim();
