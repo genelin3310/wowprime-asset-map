@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>王品年度資產盤點戰情地圖 v1.7｜年度設備標籤張貼進度與派工系統</title>
+    <title>王品年度資產盤點戰情地圖 v1.8｜年度設備標籤張貼進度與派工系統</title>
     <!-- 載入 Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- 載入 Leaflet 1.9.4 標準 CDN -->
@@ -370,7 +370,7 @@
                             </svg>
                         </div>
                         <div class="min-w-0 flex-1">
-                            <h1 id="app-title" class="text-[13px] md:text-[14px] font-extrabold tracking-tight leading-snug text-white truncate">王品年度資產盤點戰情地圖 v1.7</h1>
+                            <h1 id="app-title" class="text-[13px] md:text-[14px] font-extrabold tracking-tight leading-snug text-white truncate">王品年度資產盤點戰情地圖 v1.8</h1>
                             <p id="today-date-label" class="text-[10.5px] md:text-[11px] text-slate-300 font-mono leading-tight mt-0.5 truncate">今日基準：載入中...</p>
                         </div>
                     </div>
@@ -1166,7 +1166,7 @@
             return `${yyyy}-${mm}-${dd}`;
         }
 
-        const APP_VERSION = 'v1.7';
+        const APP_VERSION = 'v1.8';
         const TODAY_STR = getLocalTodayString();
         const CLOUD_API_URL = 'https://script.google.com/macros/s/AKfycbxTx0a5JFwLrxlcKqhKECSTmWi8E3Qsg2kHB44qPrb4FTAWTT3yJ07B8NYTVxkOheHlpw/exec';
 
@@ -2038,25 +2038,25 @@
             }
         }
         // 核心燈號判定函式（取消過期自動結案；待補貼若重新壓今日排程則亮今日貼標閃爍提醒）
+        // 核心燈號判定函式（已貼完 > 待補貼 > 今日貼標 > 已排程 > 未排程）
         function resolveStoreStatus(store) {
             if (store.manualStatus === 'COMPLETED') return STATUS_META.COMPLETED;
-
-            if (store.scheduledDate && /^\d{4}-\d{2}-\d{2}$/.test(store.scheduledDate)) {
-                if (store.scheduledDate === TODAY_STR) {
-                    return STATUS_META.TODAY;
-                }
-            }
 
             if (store.manualStatus === 'SUPPLEMENT' || store.manualStatus === 'LOGGED') {
                 return STATUS_META.SUPPLEMENT;
             }
 
-            if (store.scheduledDate && /^\d{4}-\d{2}-\d{2}$/.test(store.scheduledDate) && store.scheduledDate > TODAY_STR) {
-                return {
-                    ...STATUS_META.UNSCHEDULED,
-                    label: '已排程',
-                    badgeBg: 'bg-slate-200/80 text-slate-800 border-slate-400'
-                };
+            if (store.scheduledDate && /^\d{4}-\d{2}-\d{2}$/.test(store.scheduledDate)) {
+                if (store.scheduledDate === TODAY_STR) {
+                    return STATUS_META.TODAY;
+                }
+                if (store.scheduledDate > TODAY_STR) {
+                    return {
+                        ...STATUS_META.UNSCHEDULED,
+                        label: '已排程',
+                        badgeBg: 'bg-slate-200/80 text-slate-800 border-slate-400'
+                    };
+                }
             }
             return STATUS_META.UNSCHEDULED;
         }
