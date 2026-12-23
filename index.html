@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>王品年度資產盤點戰情地圖 v1.5｜年度設備標籤張貼進度與派工系統</title>
+    <title>王品年度資產盤點戰情地圖 v1.6｜年度設備標籤張貼進度與派工系統</title>
     <!-- 載入 Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- 載入 Leaflet 1.9.4 標準 CDN -->
@@ -370,7 +370,7 @@
                             </svg>
                         </div>
                         <div class="min-w-0 flex-1">
-                            <h1 id="app-title" class="text-[13px] md:text-[14px] font-extrabold tracking-tight leading-snug text-white truncate">王品年度資產盤點戰情地圖 v1.5</h1>
+                            <h1 id="app-title" class="text-[13px] md:text-[14px] font-extrabold tracking-tight leading-snug text-white truncate">王品年度資產盤點戰情地圖 v1.6</h1>
                             <p id="today-date-label" class="text-[10.5px] md:text-[11px] text-slate-300 font-mono leading-tight mt-0.5 truncate">今日基準：載入中...</p>
                         </div>
                     </div>
@@ -1166,7 +1166,7 @@
             return `${yyyy}-${mm}-${dd}`;
         }
 
-        const APP_VERSION = 'v1.5';
+        const APP_VERSION = 'v1.6';
         const TODAY_STR = getLocalTodayString();
         const CLOUD_API_URL = 'https://script.google.com/macros/s/AKfycbxTx0a5JFwLrxlcKqhKECSTmWi8E3Qsg2kHB44qPrb4FTAWTT3yJ07B8NYTVxkOheHlpw/exec';
 
@@ -3977,7 +3977,8 @@
                 const tierB = getStorePriorityTier(b);
                 if (tierA !== tierB) return tierA - tierB;
 
-                if (tierA === 2 || tierA === 4) {
+                // 第二順位「已排程」依排程日期由近至遠排序；同一天則依店號由小至大
+                if (tierA === 2) {
                     const dateA = a.scheduledDate || '9999-12-31';
                     const dateB = b.scheduledDate || '9999-12-31';
                     if (dateA !== dateB) {
@@ -3985,6 +3986,7 @@
                     }
                 }
 
+                // 第一順位(今日貼標)、第二順位同日、第三順位(未排程)、第四順位(待補貼)、第五順位(已貼完)皆依店號由小至大
                 return compareStoreIdAsc(a.id, b.id);
             });
         }
